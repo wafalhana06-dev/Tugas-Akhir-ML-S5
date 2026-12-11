@@ -11,6 +11,15 @@ import streamlit as st
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "model_nilai.pkl"
 METADATA_PATH = BASE_DIR / "model_metadata.json"
+DATA_PATH = BASE_DIR / "data" / "Student_performance_data _.csv"
+FEATURES = [
+    "StudyTimeWeekly",
+    "Absences",
+    "Tutoring",
+    "ParentalSupport",
+    "ParentalEducation",
+    "Extracurricular",
+]
 
 PRIMARY_NAVY = "#1E3A8A"
 ACCENT_AMBER = "#F59E0B"
@@ -100,7 +109,35 @@ PRESETS = {
 
 @st.cache_resource
 def load_model():
-    return joblib.load(MODEL_PATH)
+    if MODEL_PATH.exists():
+        try:
+            return joblib.load(MODEL_PATH)
+        except Exception:
+            pass
+
+    if not DATA_PATH.exists():
+        raise FileNotFoundError(
+            "Model `model_nilai.pkl` gagal dimuat dan dataset CSV tidak ditemukan."
+        )
+
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.model_selection import train_test_split
+
+    df = pd.read_csv(DATA_PATH)
+    X = df[FEATURES].copy()
+    y = df["GradeClass"].astype(int).copy()
+    X_train, _, y_train, _ = train_test_split(
+        X, y, test_size=0.2, random_state=42, stratify=y
+    )
+    model = RandomForestClassifier(
+        n_estimators=300,
+        max_depth=8,
+        min_samples_split=6,
+        min_samples_leaf=3,
+        random_state=42,
+    )
+    model.fit(X_train, y_train)
+    return model
 
 
 @st.cache_data
@@ -378,14 +415,11 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
-    if not MODEL_PATH.exists():
-        st.error(
-            "File model `model_nilai.pkl` belum ditemukan. "
-            "Jalankan `python train_model.py` terlebih dahulu."
-        )
+    try:
+        model = load_model()
+    except FileNotFoundError as exc:
+        st.error(str(exc))
         st.stop()
-
-    model = load_model()
     metadata = load_metadata()
 
     col_input, col_result = st.columns([1.02, 1.18], gap="large")
